@@ -115,6 +115,21 @@ const feeds = {
     noSegments: false,
     disabled: false
   },
+  ontario_northland: {
+    url: "https://ontarionorthland.tmix.se/gtfs/gtfs.zip",
+    headers: {},
+    urlEnv: [],
+    separator: ",",
+    seperatorOverrides: {},
+    colorOverrides: {},
+    mapCodeOverrides: {},
+    colorReplacements: {},
+    textColorReplacements: {},
+    lineNameOverrides: {},
+    trim: false,
+    noSegments: false,
+    disabled: false
+  },
   metrolink_la: {
     url: "https://metrolinktrains.com/globalassets/about/gtfs/gtfs.zip",
     headers: {},
