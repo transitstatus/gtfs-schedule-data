@@ -1,10 +1,10 @@
 const { parentPort, workerData } = require("worker_threads");
-const fetch = require('node-fetch');
-const FormData = require('form-data');
-const fs = require('fs');
-const { parse } = require('csv-parse');
-const { execSync } = require('child_process');
-const turf = require('@turf/turf');
+const fetch = require("node-fetch");
+const FormData = require("form-data");
+const fs = require("fs");
+const { parse } = require("csv-parse");
+const { execSync } = require("child_process");
+const turf = require("@turf/turf");
 
 const default_ff_headers = {
   "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/1738.0",
@@ -15,32 +15,32 @@ const default_ff_headers = {
   "Sec-Fetch-Mode": "navigate",
   "Sec-Fetch-Site": "same-origin",
   "Sec-Fetch-User": "?1",
-  "Priority": "u=0, i",
-  "Pragma": "no-cache",
+  Priority: "u=0, i",
+  Pragma: "no-cache",
   "Cache-Control": "no-cache"
 };
 
 const routeTypeMinZooms = {
-  '0': 7, //tram
-  '1': 7, //subway
-  '2': 0, //commuter, regional, and intercity
-  '3': 8, //buses, might need to make exceptions if stuff like flixbus is added
-  '4': 7, //ferries
-  '5': 7, //cable cars
-}
+  0: 7, //tram
+  1: 7, //subway
+  2: 0, //commuter, regional, and intercity
+  3: 8, //buses, might need to make exceptions if stuff like flixbus is added
+  4: 7, //ferries
+  5: 7 //cable cars
+};
 
 // dot env
-require('dotenv').config();
+require("dotenv").config();
 
 const processHeaders = (headers) => {
   const processedHeaders = {};
   Object.keys(headers).forEach((header) => {
-    if (headers[header].startsWith('env.')) {
-      const envVar = headers[header].replace('env.', '');
+    if (headers[header].startsWith("env.")) {
+      const envVar = headers[header].replace("env.", "");
       processedHeaders[header] = process.env[envVar];
     } else {
       processedHeaders[header] = headers[header];
-    };
+    }
   });
   return processedHeaders;
 };
@@ -48,10 +48,10 @@ const processHeaders = (headers) => {
 const processURL = (url, urlEnv) => {
   let finalURL = url;
   urlEnv.forEach((replacement) => {
-    finalURL = finalURL.replace(replacement, process.env[replacement.replace('env.', '')]);
-  })
+    finalURL = finalURL.replace(replacement, process.env[replacement.replace("env.", "")]);
+  });
   return finalURL;
-}
+};
 
 const RED = 0.2126;
 const GREEN = 0.7152;
@@ -62,12 +62,10 @@ const GAMMA = 2.4;
 const luminance = (r, g, b) => {
   var a = [r, g, b].map((v) => {
     v /= 255;
-    return v <= 0.03928
-      ? v / 12.92
-      : Math.pow((v + 0.055) / 1.055, GAMMA);
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, GAMMA);
   });
   return a[0] * RED + a[1] * GREEN + a[2] * BLUE;
-}
+};
 
 const contrast = (rgb1, rgb2) => {
   var lum1 = luminance(...rgb1);
@@ -75,59 +73,53 @@ const contrast = (rgb1, rgb2) => {
   var brightest = Math.max(lum1, lum2);
   var darkest = Math.min(lum1, lum2);
   return (brightest + 0.05) / (darkest + 0.05);
-}
+};
 
 const contrastFromString = (color1, color2) => {
   const rgb1 = color1.match(/[A-Za-z0-9]{2}/g).map((v) => parseInt(v, 16));
   const rgb2 = color2.match(/[A-Za-z0-9]{2}/g).map((v) => parseInt(v, 16));
   return contrast(rgb1, rgb2);
-}
+};
 
 const processFeed = (feed, feeds) => {
   //if (feed != 'brightline') return;
 
   try {
-    const feedURL = processURL(feeds[feed]['url'], feeds[feed]['urlEnv']);
-    console.log(`Fetching ${feed} zip...`)
+    const feedURL = processURL(feeds[feed]["url"], feeds[feed]["urlEnv"]);
+    console.log(`Fetching ${feed} zip...`);
 
     let requestBody = "";
-    let requestHeaders = {
-      ...default_ff_headers,
-      ...processHeaders(feeds[feed]['headers']),
-    }
+    let requestHeaders = { ...default_ff_headers, ...processHeaders(feeds[feed]["headers"]) };
 
-    if (feeds[feed]['bodyType']) {
-      switch (feeds[feed]['bodyType']) {
+    if (feeds[feed]["bodyType"]) {
+      switch (feeds[feed]["bodyType"]) {
         case "raw":
-          requestBody = feeds[feed]['body'];
+          requestBody = feeds[feed]["body"];
           break;
         case "json":
-          requestBody = JSON.stringify(feeds[feed]['body']);
+          requestBody = JSON.stringify(feeds[feed]["body"]);
           break;
         case "formData":
           const formData = new FormData();
-          const processedForm = processHeaders(feeds[feed]['body']);
+          const processedForm = processHeaders(feeds[feed]["body"]);
 
           Object.keys(processedForm).forEach((formKey) => {
             formData.append(formKey, processedForm[formKey]);
-          })
+          });
           requestBody = formData;
-          requestHeaders = {
-            ...requestHeaders,
-            ...formData.getHeaders(),
-          }
+          requestHeaders = { ...requestHeaders, ...formData.getHeaders() };
       }
     }
 
     fetch(feedURL, {
-      method: feeds[feed]['bodyType'] ? 'POST' : 'GET',
+      method: feeds[feed]["bodyType"] ? "POST" : "GET",
       headers: requestHeaders,
-      body: feeds[feed]['bodyType'] ? requestBody : null
+      body: feeds[feed]["bodyType"] ? requestBody : null
     })
       .then((res) => res.arrayBuffer())
       .then((body) => {
         const buffer = Buffer.from(body);
-        fs.writeFileSync(`./zips/${feed}.zip`, buffer, 'utf8');
+        fs.writeFileSync(`./zips/${feed}.zip`, buffer, "utf8");
         console.log(`Saved ${feed} to ./zips/${feed}.zip`);
 
         //console.log(body.toString());
@@ -137,12 +129,12 @@ const processFeed = (feed, feeds) => {
         execSync(`unzip -o ./zips/${feed}.zip -d ./csv/${feed} || echo ./zips/${feed}.zip`);
         console.log(`Unzipped ${feed} to ./csv/${feed}`);
 
-        console.log(`Converting ${feed} to JSON...`)
+        console.log(`Converting ${feed} to JSON...`);
         fs.mkdirSync(`./data/${feed}`);
 
         let feedPath = `./csv/${feed}`;
         if (feeds[feed].subfolder) {
-          feedPath = `./csv/${feed}/${feeds[feed].subfolder}`
+          feedPath = `./csv/${feed}/${feeds[feed].subfolder}`;
         }
 
         let routes = {};
@@ -159,48 +151,57 @@ const processFeed = (feed, feeds) => {
         let minLon = 999999;
         let maxLon = -99999;
 
-        console.log(`Processing ${feed} routes...`)
+        console.log(`Processing ${feed} routes...`);
         fs.createReadStream(`${feedPath}/routes.txt`)
-          .pipe(parse({
-            delimiter: feeds[feed]['separator'],
-            columns: true,
-            skip_empty_lines: true,
-            bom: true,
-            trim: feeds[feed]['trim'],
-          }))
-          .on('data', function (row) {
-            if (feeds[feed]['useRouteShortNameAsRouteCode']) {
+          .pipe(
+            parse({
+              delimiter: feeds[feed]["separator"],
+              columns: (header) => header.map((col) => col.trim()),
+              skip_empty_lines: true,
+              bom: true,
+              trim: feeds[feed]["trim"]
+            })
+          )
+          .on("data", function (row) {
+            if (feeds[feed]["useRouteShortNameAsRouteCode"]) {
               routeIDReplacements[row.route_id] = row.route_short_name;
               row.route_id = row.route_short_name;
-            };
-
-            let routeColor = (feeds[feed]['colorOverrides'][row.route_id] ? feeds[feed]['colorOverrides'][row.route_id][0] : row.route_color) ?? '';
-            let routeTextColor = (feeds[feed]['colorOverrides'][row.route_id] ? feeds[feed]['colorOverrides'][row.route_id][1] : row.route_text_color) ?? '';
-
-            if (feeds[feed]['colorReplacements'][routeColor]) {
-              routeColor = feeds[feed]['colorReplacements'][routeColor]
             }
 
-            if (feeds[feed]['textColorReplacements'][routeTextColor]) { // BASED ON ROUTE COLOR
-              routeTextColor = feeds[feed]['textColorReplacements'][routeTextColor];
+            let routeColor =
+              (feeds[feed]["colorOverrides"][row.route_id]
+                ? feeds[feed]["colorOverrides"][row.route_id][0]
+                : row.route_color) ?? "";
+            let routeTextColor =
+              (feeds[feed]["colorOverrides"][row.route_id]
+                ? feeds[feed]["colorOverrides"][row.route_id][1]
+                : row.route_text_color) ?? "";
+
+            if (feeds[feed]["colorReplacements"][routeColor]) {
+              routeColor = feeds[feed]["colorReplacements"][routeColor];
+            }
+
+            if (feeds[feed]["textColorReplacements"][routeTextColor]) {
+              // BASED ON ROUTE COLOR
+              routeTextColor = feeds[feed]["textColorReplacements"][routeTextColor];
             }
 
             if (routeColor.length === 0) {
-              routeColor = '000000';
+              routeColor = "000000";
             }
 
             if (routeTextColor.length === 0) {
-              const constrastWhite = contrastFromString('FFFFFF', routeColor);
-              const contrastBlack = contrastFromString('000000', routeColor);
+              const constrastWhite = contrastFromString("FFFFFF", routeColor);
+              const contrastBlack = contrastFromString("000000", routeColor);
 
               if (constrastWhite < contrastBlack) {
-                routeTextColor = '000000';
+                routeTextColor = "000000";
               } else {
-                routeTextColor = 'FFFFFF';
+                routeTextColor = "FFFFFF";
               }
 
-              if (routeColor === '000000') {
-                routeTextColor = 'FFFFFF';
+              if (routeColor === "000000") {
+                routeTextColor = "FFFFFF";
               }
             }
 
@@ -210,14 +211,14 @@ const processFeed = (feed, feeds) => {
             routes[row.route_id] = {
               routeID: row.route_id,
               routeShortName: row.route_short_name,
-              routeLongName: feeds[feed]['lineNameOverrides'][row.route_id] ?? row.route_long_name,
+              routeLongName: feeds[feed]["lineNameOverrides"][row.route_id] ?? row.route_long_name,
               routeType: row.route_type,
               routeColor: routeColor,
               routeTextColor: routeTextColor,
               routeTrips: {},
               routeStations: [],
-              destinations: [],
-            }
+              destinations: []
+            };
 
             if (!Object.keys(routeColors).includes(routeColor)) {
               routeColors[routeColor] = { routeTextColor, types: [] };
@@ -229,43 +230,41 @@ const processFeed = (feed, feeds) => {
 
             routeShapes[row.route_id] = [];
           })
-          .on('end', function () {
-            console.log(`Processing ${feed} trips...`)
+          .on("end", function () {
+            console.log(`Processing ${feed} trips...`);
 
             fs.createReadStream(`${feedPath}/trips.txt`)
-              .pipe(parse({
-                delimiter: feeds[feed]['separator'],
-                columns: true,
-                skip_empty_lines: true,
-                bom: true,
-                trim: feeds[feed]['trim'],
-              }))
-              .on('data', (row) => {
-                if (feeds[feed]['useRouteShortNameAsRouteCode']) row.route_id = routeIDReplacements[row.route_id];
+              .pipe(
+                parse({
+                  delimiter: feeds[feed]["separator"],
+                  columns: (header) => header.map((col) => col.trim()),
+                  skip_empty_lines: true,
+                  bom: true,
+                  trim: feeds[feed]["trim"]
+                })
+              )
+              .on("data", (row) => {
+                if (feeds[feed]["useRouteShortNameAsRouteCode"]) row.route_id = routeIDReplacements[row.route_id];
                 if (!routes[row.route_id]) return; //thanks NJT
 
-                tripsMeta[row.trip_id] = {
-                  headsign: row.trip_headsign,
-                }
+                tripsMeta[row.trip_id] = { headsign: row.trip_headsign };
 
-                routes[row.route_id]['routeTrips'][row.trip_id] = {
-                  headsign: row.trip_headsign,
-                };
+                routes[row.route_id]["routeTrips"][row.trip_id] = { headsign: row.trip_headsign };
 
                 tripsDict[row.trip_id] = row.route_id;
 
                 routeShapes[row.route_id].push(row.shape_id);
 
-                if (!routes[row.route_id]['destinations'].includes(row.trip_headsign)) {
-                  if (row.trip_headsign === '' || row.trip_headsign === null || row.trip_headsign === undefined) return;
-                  routes[row.route_id]['destinations'].push(row.trip_headsign);
+                if (!routes[row.route_id]["destinations"].includes(row.trip_headsign)) {
+                  if (row.trip_headsign === "" || row.trip_headsign === null || row.trip_headsign === undefined) return;
+                  routes[row.route_id]["destinations"].push(row.trip_headsign);
                 }
               })
-              .on('end', function () {
-                console.log(`Writing ${feed} trip metadata to JSON...`)
-                fs.writeFileSync(`./data/${feed}/tripMeta.json`, JSON.stringify(tripsMeta), { encoding: 'utf-8' })
+              .on("end", function () {
+                console.log(`Writing ${feed} trip metadata to JSON...`);
+                fs.writeFileSync(`./data/${feed}/tripMeta.json`, JSON.stringify(tripsMeta), { encoding: "utf-8" });
 
-                console.log(`Processing ${feed} shapes...`)
+                console.log(`Processing ${feed} shapes...`);
 
                 let shapes = {};
                 let finalGeoJSONByType = {};
@@ -273,40 +272,40 @@ const processFeed = (feed, feeds) => {
                 fs.mkdirSync(`./data/${feed}/shapes`);
 
                 fs.createReadStream(`${feedPath}/shapes.txt`)
-                  .pipe(parse({
-                    delimiter: feeds[feed]['seperatorOverrides'].shapes ?? feeds[feed]['separator'],
-                    columns: true,
-                    skip_empty_lines: true,
-                    bom: true,
-                    trim: feeds[feed]['trim'],
-                  }))
-                  .on('data', function (row) {
+                  .pipe(
+                    parse({
+                      delimiter: feeds[feed]["seperatorOverrides"].shapes ?? feeds[feed]["separator"],
+                      columns: (header) => header.map((col) => col.trim()),
+                      skip_empty_lines: true,
+                      bom: true,
+                      trim: feeds[feed]["trim"]
+                    })
+                  )
+                  .on("data", function (row) {
                     if (!shapes[row.shape_id]) {
                       shapes[row.shape_id] = [];
                     }
 
-                    shapes[row.shape_id].push([Number(Number(row.shape_pt_lon).toFixed(6)), Number(Number(row.shape_pt_lat).toFixed(6)), Number(row.shape_pt_sequence)]);
+                    shapes[row.shape_id].push([
+                      Number(Number(row.shape_pt_lon).toFixed(6)),
+                      Number(Number(row.shape_pt_lat).toFixed(6)),
+                      Number(row.shape_pt_sequence)
+                    ]);
                   })
-                  .on('end', function () {
+                  .on("end", function () {
                     console.log(`Sorting ${feed} shapes...`);
                     Object.keys(shapes).forEach((shapeKey) => {
                       shapes[shapeKey] = shapes[shapeKey]
                         .sort((a, b) => a[2] - b[2])
                         .map((coord) => [coord[0], coord[1]]);
-                    })
+                    });
 
                     Object.keys(routeShapes).forEach((route) => {
-                      if (!finalGeoJSONByType[routes[route]['routeType']]) {
-                        finalGeoJSONByType[routes[route]['routeType']] = {
-                          type: 'FeatureCollection',
-                          features: [],
-                        };
+                      if (!finalGeoJSONByType[routes[route]["routeType"]]) {
+                        finalGeoJSONByType[routes[route]["routeType"]] = { type: "FeatureCollection", features: [] };
                       }
 
-                      let finalGeoJSON = {
-                        type: 'FeatureCollection',
-                        features: [],
-                      };
+                      let finalGeoJSON = { type: "FeatureCollection", features: [] };
 
                       routeShapes[route].forEach((shape) => {
                         if (!shapes[shape]) {
@@ -316,23 +315,21 @@ const processFeed = (feed, feeds) => {
                         }
 
                         finalGeoJSON.features.push({
-                          type: 'Feature',
-                          properties: {
-                            shapeID: shape,
-                          },
-                          geometry: {
-                            type: 'LineString',
-                            coordinates: shapes[shape],
-                          },
+                          type: "Feature",
+                          properties: { shapeID: shape },
+                          geometry: { type: "LineString", coordinates: shapes[shape] }
                         });
                       });
 
                       //detect if multiple shapes are the same and remove them
-                      finalGeoJSON.features = finalGeoJSON.features.filter((feature, index, self) =>
-                        index === self.findIndex((t) => (
-                          t.geometry.coordinates.length === feature.geometry.coordinates.length &&
-                          t.geometry.coordinates.every((v, i) => v === feature.geometry.coordinates[i])
-                        ))
+                      finalGeoJSON.features = finalGeoJSON.features.filter(
+                        (feature, index, self) =>
+                          index ===
+                          self.findIndex(
+                            (t) =>
+                              t.geometry.coordinates.length === feature.geometry.coordinates.length &&
+                              t.geometry.coordinates.every((v, i) => v === feature.geometry.coordinates[i])
+                          )
                       );
 
                       //simplify each polyline to a tolerance of 0.00001
@@ -347,112 +344,121 @@ const processFeed = (feed, feeds) => {
                           if (point[0] < minLon) minLon = point[0];
                           if (point[1] > maxLat) maxLat = point[1];
                           if (point[1] < minLat) minLat = point[1];
-                        })
+                        });
 
-                        return simplified
+                        return simplified;
                       });
 
                       let almostFinalFeature = {
-                        type: 'Feature',
+                        type: "Feature",
                         properties: {
                           routeID: feeds[feed].mapCodeOverrides[route] ?? route,
-                          routeShortName: routes[route]['routeShortName'],
-                          routeLongName: routes[route]['routeLongName'],
-                          routeColor: `#${routes[route]['routeColor'] === '000000' ? 'FFFFFF' : routes[route]['routeColor']}`,
-                          minZoom: routeTypeMinZooms[routes[route]['routeType']],
+                          routeShortName: routes[route]["routeShortName"],
+                          routeLongName: routes[route]["routeLongName"],
+                          routeColor: `#${routes[route]["routeColor"] === "000000" ? "FFFFFF" : routes[route]["routeColor"]}`,
+                          minZoom: routeTypeMinZooms[routes[route]["routeType"]]
                         },
                         geometry: {
-                          type: 'MultiLineString',
-                          coordinates: finalGeoJSON.features.map((feature) => feature.geometry.coordinates),
-                        },
+                          type: "MultiLineString",
+                          coordinates: finalGeoJSON.features.map((feature) => feature.geometry.coordinates)
+                        }
                       };
 
                       //const areaCoverage = turf.area(turf.bboxPolygon(turf.bbox(almostFinalFeature)));
                       //almostFinalFeature.properties.areaCoverage = areaCoverage;
 
-                      finalGeoJSONByType[routes[route]['routeType']].features.push(almostFinalFeature);
+                      finalGeoJSONByType[routes[route]["routeType"]].features.push(almostFinalFeature);
                     });
 
                     Object.keys(finalGeoJSONByType).forEach((type) => {
-                      fs.writeFileSync(`./data/${feed}/shapes/type_${type}.geojson`, JSON.stringify(finalGeoJSONByType[type]));
+                      fs.writeFileSync(
+                        `./data/${feed}/shapes/type_${type}.geojson`,
+                        JSON.stringify(finalGeoJSONByType[type])
+                      );
                     });
 
                     console.log(`${feed} shapes processed`);
                   });
 
-                console.log(`Processing ${feed} stops...`)
+                console.log(`Processing ${feed} stops...`);
                 fs.createReadStream(`${feedPath}/stops.txt`)
-                  .pipe(parse({
-                    delimiter: feeds[feed]['seperatorOverrides'].stops ?? feeds[feed]['separator'],
-                    columns: true,
-                    skip_empty_lines: true,
-                    bom: true,
-                    trim: feeds[feed]['trim'],
-                  }))
-                  .on('data', function (row) {
+                  .pipe(
+                    parse({
+                      delimiter: feeds[feed]["seperatorOverrides"].stops ?? feeds[feed]["separator"],
+                      columns: (header) => header.map((col) => col.trim()),
+                      skip_empty_lines: true,
+                      bom: true,
+                      trim: feeds[feed]["trim"]
+                    })
+                  )
+                  .on("data", function (row) {
                     parentStations[row.stop_id] = row.parent_station;
                   })
-                  .on('end', function () {
+                  .on("end", function () {
                     //console.log(parentStations)
 
                     let tripEnds = {};
 
-                    console.log(`Processing ${feed} stop times...`)
+                    console.log(`Processing ${feed} stop times...`);
                     fs.createReadStream(`${feedPath}/stop_times.txt`)
-                      .pipe(parse({
-                        delimiter: feeds[feed]['seperatorOverrides'].stop_times ?? feeds[feed]['separator'],
-                        columns: true,
-                        skip_empty_lines: true,
-                        trim: feeds[feed]['trim'],
-                      }))
-                      .on('data', function (row) {
-                        const routeID = tripsDict[row.trip_id];
+                      .pipe(
+                        parse({
+                          delimiter: feeds[feed]["seperatorOverrides"].stop_times ?? feeds[feed]["separator"],
+                          columns: (header) => header.map((col) => col.trim()),
+                          skip_empty_lines: true,
+                          trim: true,
+                        })
+                      )
+                      .on("data", function (row) {
+                        const routeID = tripsDict[row["trip_id"]];
                         const parentStation = parentStations[row.stop_id];
-
-                        if (row.stop_id == 30068) {
-                          //console.log(row.stop_id)
-                          //console.log(parentStation)
-
-                          //console.log(routes[routeID]['routeStations'].includes(parentStation))
-                        }
 
                         if (!routes[routeID]) return; //thanks NJT
 
-                        if (!parentStation && !routes[routeID]['routeStations'].includes(row.stop_id)) {
-                          routes[routeID]['routeStations'].push(row.stop_id);
+                        if (!parentStation && !routes[routeID]["routeStations"].includes(row.stop_id)) {
+                          routes[routeID]["routeStations"].push(row.stop_id);
                         }
 
-                        if (parentStation && !routes[routeID]['routeStations'].includes(parentStation)) {
-                          routes[routeID]['routeStations'].push(parentStation);
+                        if (parentStation && !routes[routeID]["routeStations"].includes(parentStation)) {
+                          routes[routeID]["routeStations"].push(parentStation);
                         }
 
-                        if (!routes[routeID]['destinations'].includes(row.stop_headsign)) {
-                          if (row.stop_headsign !== '' || row.stop_headsign !== null || row.stop_headsign !== undefined) {
-                            routes[routeID]['destinations'].push(row.stop_headsign);
+                        if (!routes[routeID]["destinations"].includes(row.stop_headsign)) {
+                          if (
+                            row.stop_headsign !== "" ||
+                            row.stop_headsign !== null ||
+                            row.stop_headsign !== undefined
+                          ) {
+                            routes[routeID]["destinations"].push(row.stop_headsign);
                           }
                         }
 
-                        if (!routes[routeID]['routeTrips'][row.trip_id]['headsign']) {
-                          if (row.stop_headsign !== '' || row.stop_headsign !== null || row.stop_headsign !== undefined) {
-                            routes[routeID]['routeTrips'][row.trip_id]['headsign'] = row.stop_headsign;
+                        if (!routes[routeID]["routeTrips"][row.trip_id]["headsign"]) {
+                          if (
+                            row.stop_headsign !== "" ||
+                            row.stop_headsign !== null ||
+                            row.stop_headsign !== undefined
+                          ) {
+                            routes[routeID]["routeTrips"][row.trip_id]["headsign"] = row.stop_headsign;
                           }
                         }
 
                         tripEnds[row.trip_id] = row.stop_id;
                       })
-                      .on('end', function () {
-
+                      .on("end", function () {
                         let stops = feeds[feed]?.defaultDictsWorker?.stops ?? {};
-                        console.log(`Processing ${feed} stops...`)
+                        console.log(`Processing ${feed} stops...`);
                         fs.createReadStream(`${feedPath}/stops.txt`)
-                          .pipe(parse({
-                            delimiter: feeds[feed]['seperatorOverrides'].stops ?? feeds[feed]['separator'],
-                            columns: true,
-                            skip_empty_lines: true,
-                            bom: true,
-                            trim: feeds[feed]['trim'],
-                          }))
-                          .on('data', function (row) {
+                          .pipe(
+                            parse({
+                              delimiter: feeds[feed]["seperatorOverrides"].stops ?? feeds[feed]["separator"],
+                              columns: (header) => header.map((col) => col.trim()),
+                              skip_empty_lines: true,
+                              bom: true,
+                              trim: feeds[feed]["trim"]
+                            })
+                          )
+                          .on("data", function (row) {
                             stops[row.stop_id] = {
                               stopID: row.stop_id,
                               stopName: row.stop_name,
@@ -461,11 +467,11 @@ const processFeed = (feed, feeds) => {
                               zoneID: row.zone_id,
                               stopTZ: row.stop_timezone,
                               parentStation: row.parent_station,
-                              stopCode: row.stop_code && row.stop_code.length > 0 ? row.stop_code : row.stop_id,
+                              stopCode: row.stop_code && row.stop_code.length > 0 ? row.stop_code : row.stop_id
                             };
                           })
-                          .on('end', function () {
-                            console.log(`Adding ${feed} destinations to routes...`)
+                          .on("end", function () {
+                            console.log(`Adding ${feed} destinations to routes...`);
                             Object.keys(routes).forEach((routeKey) => {
                               const route = routes[routeKey];
 
@@ -478,53 +484,52 @@ const processFeed = (feed, feeds) => {
                                   route.destinations.push(stops[finalStopID].stopName);
                                 }
                                 route.routeTrips[tripKey].headsign = stops[finalStopID].stopName;
-                              })
+                              });
 
                               route.destinations = [...new Set(route.destinations)];
-                              route.destinations = route.destinations.filter((destination) => destination !== null && destination !== undefined && destination !== '');
+                              route.destinations = route.destinations.filter(
+                                (destination) => destination !== null && destination !== undefined && destination !== ""
+                              );
                             });
 
-                            console.log(`Writing ${feed} stops to JSON...`)
+                            console.log(`Writing ${feed} stops to JSON...`);
                             fs.writeFileSync(`./data/${feed}/stops.json`, JSON.stringify(stops));
 
-                            console.log(`Sorting ${feed} route stops...`)
+                            console.log(`Sorting ${feed} route stops...`);
                             Object.keys(routes).forEach((route) => {
-                              routes[route]['routeStations'] = routes[route]['routeStations'].map((n) => n.trim()).sort();
+                              routes[route]["routeStations"] = routes[route]["routeStations"]
+                                .map((n) => n.trim())
+                                .sort();
                             });
 
-                            console.log(`Sorting ${feed} destinations...`)
+                            console.log(`Sorting ${feed} destinations...`);
                             Object.keys(routes).forEach((route) => {
-                              routes[route]['destinations'] = routes[route]['destinations'].map((n) => n.trim()).sort();
+                              routes[route]["destinations"] = routes[route]["destinations"].map((n) => n.trim()).sort();
                             });
 
-                            console.log(`Writing ${feed} routes to JSON...`)
+                            console.log(`Writing ${feed} routes to JSON...`);
                             fs.writeFileSync(`./data/${feed}/routes.json`, JSON.stringify(routes));
 
-                            console.log(`Writing ${feed} metadata to JSON...`)
-                            fs.writeFileSync(`./data/${feed}/meta.json`, JSON.stringify({
-                              bbox: {
-                                minLat,
-                                maxLat,
-                                minLon,
-                                maxLon,
-                              },
-                              colorSets,
-                            }));
+                            console.log(`Writing ${feed} metadata to JSON...`);
+                            fs.writeFileSync(
+                              `./data/${feed}/meta.json`,
+                              JSON.stringify({ bbox: { minLat, maxLat, minLon, maxLon }, colorSets })
+                            );
 
-                            parentPort.postMessage('finished');
+                            parentPort.postMessage("finished");
                           });
                       });
                   });
               });
-          })
+          });
       })
       .catch((e) => {
-        console.log('FUCK FUCK FUCK FUCK', feed, feeds[feed])
+        console.log("FUCK FUCK FUCK FUCK", feed, feeds[feed]);
         throw e;
-      })
+      });
   } catch (e) {
     console.log(e);
   }
-}
+};
 
 processFeed(workerData.feed, workerData.feeds);

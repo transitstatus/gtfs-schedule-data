@@ -126,7 +126,7 @@ const feeds = {
     colorReplacements: {},
     textColorReplacements: {},
     lineNameOverrides: {},
-    trim: false,
+    trim: true,
     noSegments: false,
     disabled: false
   },
